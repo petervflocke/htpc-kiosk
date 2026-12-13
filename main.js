@@ -190,9 +190,8 @@ app.whenReady().then(async () => {
         return;
       }
       console.log('Edge launched successfully:', stdout);
-      // When returning to main window, refresh geolocation
+      // Refresh both widgets when returning to the main window.
       if (mainWindow) {
-        mainWindow.webContents.send('refresh-geolocation');
         mainWindow.webContents.send('refresh-sidebar');
       }
     });
@@ -376,7 +375,6 @@ ipcMain.on('system-command', async (event, cmd) => {
         mainWindow.webContents.send('set-activity-indicator', { visible: false });
 
         if (status === 'ok') {
-          mainWindow.webContents.send('refresh-geolocation');
           mainWindow.webContents.send('refresh-sidebar');
           showCustomDialog({
             title: 'VPN',
@@ -484,11 +482,31 @@ function showInfoDialog() {
   });
 }
 
-/**
- * Unified handler to get all system details efficiently.
- * This replaces get-system-info and get-full-info.
- */
+async function getGeolocation() {
+  try {
+    const response = await fetch('https://ipwho.is/', { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const { success, country, city, ip, flag } = await response.json();
+    if (success !== true || typeof country !== 'string' || !country || typeof ip !== 'string' || !ip) {
+      throw new Error('Invalid geolocation response');
+    }
+
+    const geo = { country, city: typeof city === 'string' ? city : '', ip };
+    if (typeof flag?.img === 'string' && flag.img.startsWith('https://')) {
+      geo.flagUrl = flag.img;
+    }
+    return geo;
+  } catch (error) {
+    console.warn('Geolocation lookup failed:', error.message);
+    return { country: 'N/A', city: '', ip: 'N/A' };
+  }
+}
+
+ipcMain.handle('get-geolocation', getGeolocation);
+
 ipcMain.handle('get-system-details', async () => {
+  const geolocation = getGeolocation();
   // 1. Get Uptime and Memory from Node.js os module (fast)
   const uptimeSec = process.uptime();
   const uptimeH = Math.floor(uptimeSec / 3600);
@@ -509,12 +527,7 @@ ipcMain.handle('get-system-details', async () => {
     });
   });
 
-  // 3. Get Geolocation from external API
-  const geoInfo = await fetch('https://ipwhois.app/json/')
-    .then(res => res.json())
-    .catch(() => ({ country: 'N/A', city: '', ip: 'N/A' }));
-
-  // 4. Get Disk info with one WMIC call
+  // 3. Get Disk info with one WMIC call
   const diskInfo = await new Promise(resolve => {
     exec(`wmic logicaldisk where "DeviceID='C:'" get FreeSpace,Size /format:csv`, (err, stdout) => {
       if (err) return resolve({ total: 0, free: 0 });
@@ -529,7 +542,7 @@ ipcMain.handle('get-system-details', async () => {
     });
   });
 
-  // 5. Construct and return the final JSON object
+  // 4. Construct and return the final JSON object
   return {
     ip: networkInfo.ipAddress || 'N/A',
     mtu: networkInfo.mtu || 'N/A',
@@ -541,11 +554,7 @@ ipcMain.handle('get-system-details', async () => {
     memTotal: Math.round(totalMem / 1024 / 1024),
     diskUsed: diskInfo.total ? Math.round((diskInfo.total - diskInfo.free) / 1024 / 1024 / 1024) : 'N/A',
     diskTotal: diskInfo.total ? Math.round(diskInfo.total / 1024 / 1024 / 1024) : 'N/A',
-    geo: {
-      country: geoInfo.country || 'N/A',
-      city: geoInfo.city || '',
-      ip: geoInfo.ip || 'N/A',
-    }
+    geo: await geolocation
   };
 });
 

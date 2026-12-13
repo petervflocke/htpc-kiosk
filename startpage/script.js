@@ -128,11 +128,39 @@ function updateFancyClock() {
   }
 }
 
-function fetchSystemInfo() {
-  const sysDetails = document.getElementById('sys-details');
-  if (!sysDetails || !window.electronAPI || !window.electronAPI.getSystemDetails) return;
+function renderGeolocation(geo) {
+  const element = document.getElementById('geo-details');
+  if (!element) return;
+  if (!geo || geo.ip === 'N/A') {
+    element.textContent = 'Unable to fetch location.';
+    return;
+  }
 
-  window.electronAPI.getSystemDetails().then(details => {
+  element.replaceChildren();
+  if (geo.flagUrl) {
+    const flag = document.createElement('img');
+    flag.src = geo.flagUrl;
+    flag.alt = geo.country + ' flag';
+    flag.onerror = () => flag.remove();
+    element.append(flag);
+  }
+  element.append([geo.country, geo.city].filter(Boolean).join(' - '),
+    document.createElement('br'), 'IP: ' + geo.ip);
+}
+
+// Ignore results from requests started before a newer refresh (e.g. a VPN change).
+let latestSidebar = 0;
+let latestLocation = 0;
+
+async function refreshSidebarWidgets() {
+  const sidebar = ++latestSidebar;
+  const location = ++latestLocation;
+  const sysDetails = document.getElementById('sys-details');
+  try {
+    const details = await window.electronAPI.getSystemDetails();
+    if (sidebar !== latestSidebar) return;
+    if (location === latestLocation) renderGeolocation(details.geo);
+    if (!sysDetails) return;
     sysDetails.innerHTML = `
       <b>Uptime:</b> ${details.uptime}<br>
       <b>Memory:</b> ${details.memUsed} / ${details.memTotal} MB<br>
@@ -141,33 +169,16 @@ function fetchSystemInfo() {
       <b>MTU:</b> ${details.mtu}<br>
       <b>Gateway:</b> ${details.gateway}
       `;
-  }).catch(() => {
-    sysDetails.textContent = 'Unable to fetch system info.';
-  });
+  } catch {
+    if (sidebar === latestSidebar && sysDetails) sysDetails.textContent = 'Unable to fetch system info.';
+    if (location === latestLocation) renderGeolocation(null);
+  }
 }
 
-function fetchGeolocation() {
-  const geoDetails = document.getElementById('geo-details');
-  if (!geoDetails) return;
-
-  fetch('https://ipwhois.app/json/')
-    .then(res => res.json())
-    .then(data => {
-      geoDetails.innerHTML = `
-        ${data.country_flag ? `<img style="vertical-align: baseline; width: 18px; height: 12px; margin-right: 8px; background:#F0F0F0; border-radius:2px;" src="${data.country_flag}" alt="${data.country} flag">` : ''}
-        ${data.country ? data.country : ''}${data.city ? ' - ' + data.city : ''}
-        <br>
-        IP: ${data.ip || ''}
-      `;
-    })
-    .catch(() => {
-      geoDetails.textContent = 'Unable to fetch location.';
-    });
-}
-
-function refreshSidebarWidgets() {
-  fetchGeolocation();
-  fetchSystemInfo();
+async function refreshGeolocation() {
+  const location = ++latestLocation;
+  const geo = await window.electronAPI.getGeolocation().catch(() => null);
+  if (location === latestLocation) renderGeolocation(geo);
 }
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -178,17 +189,8 @@ window.addEventListener('DOMContentLoaded', () => {
   setInterval(refreshSidebarWidgets, 600000); // every 10 minutes
 });
 
-if (window.electronAPI && window.electronAPI.onRefreshSidebar) {
-  window.electronAPI.onRefreshSidebar(() => refreshSidebarWidgets());
-}
-
-if (window.electronAPI && window.electronAPI.onRefreshGeolocation) {
-  window.electronAPI.onRefreshGeolocation(() => fetchGeolocation());
-}
-
-if (window.electronAPI && window.electronAPI.onRefreshSystemInfo) {
-  window.electronAPI.onRefreshSystemInfo(() => fetchSystemInfo());
-}
+window.electronAPI?.onRefreshSidebar?.(refreshSidebarWidgets);
+window.electronAPI?.onRefreshGeolocation?.(refreshGeolocation);
 
 // Listen for activity indicator updates from the main process
 if (window.electronAPI && window.electronAPI.onSetActivityIndicator) {

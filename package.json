@@ -22,6 +22,8 @@
     },
     "files": [
       "**/*",
+      "!dist/**/*",
+      "!user_data/**/*",
       {
         "from": "scripts",
         "to": "scripts",

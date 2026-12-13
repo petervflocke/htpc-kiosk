@@ -172,6 +172,14 @@ a {
   color: #fff;
   word-break: break-word;
 }
+#geo-details img {
+  vertical-align: baseline;
+  width: 18px;
+  height: 12px;
+  margin-right: 8px;
+  background: #f0f0f0;
+  border-radius: 2px;
+}
 #sys-title {
   text-align: right;
   font-size: 1.1em;
