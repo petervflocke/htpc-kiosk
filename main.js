@@ -66,19 +66,11 @@ function validateMatrixConfig(data) {
   return sanitized;
 }
 
-// Set the userData path to "user_data" folder in the application directory
-// PP fix the userData location: const appFolderPath = path.join(__dirname, 'user_data');
-// PP old one: app.setPath('userData', appFolderPath);
-
-app.setPath('userData', 'C:\\HTPC\\htpc-kiosk\\user_data')
-const userDataDir = 'C:\\HTPC\\htpc-kiosk\\user_data'
-
-if (!fs.existsSync(userDataDir)) {
-  fs.mkdirSync(userDataDir, { recursive: true })
+if (process.platform === 'win32') {
+  const userDataDir = 'C:\\HTPC\\htpc-kiosk\\user_data';
+  fs.mkdirSync(userDataDir, { recursive: true });
+  app.setPath('userData', userDataDir);
 }
-app.setPath('userData', userDataDir)
-
-
 
 const START_PAGE_URL = 'file://' + path.join(__dirname, 'startpage', 'index.html');
 

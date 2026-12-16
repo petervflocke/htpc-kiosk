@@ -47,30 +47,30 @@ C:\HTPC\htpc-kiosk\
 └── main.js         # Main Electron process
 ```
 
-The application stores its user data (cache, cookies) in `C:\HTPC\htpc-kiosk\user_data`.
+On Windows, the application stores cache and cookies in `C:\HTPC\htpc-kiosk\user_data`. Other platforms use Electron’s default profile directory.
 
 ### Installation
 
 Open a terminal or PowerShell in the project directory and install the dependencies:
 
 ```powershell
-npm install
+npm ci
 ```
 
 ## Usage
 
 ### Running in Development
 
-To start the application for development, which enables live reloading and console logging:
+After running `npm ci`, start the project’s local Electron version with logging enabled. If `npx` offers to download Electron, cancel and install the project dependencies first.
 
 ```powershell
-npx electron . --enable-logging
+npm start -- --enable-logging
 ```
 
 To start with a clean slate, you can pass the `--clear-cache` flag:
 
 ```powershell
-npx electron . --enable-logging --clear-cache
+npm start -- --enable-logging --clear-cache
 ```
 
 Helper scripts (`htpc.bat`, `htpc.ps1`) are also available for convenience.
